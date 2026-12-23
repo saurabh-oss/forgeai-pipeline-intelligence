@@ -242,6 +242,10 @@ select{width:100%;font:500 .9rem/1.3 var(--font-body);color:var(--ash);backgroun
 .score-row input{grid-column:1/-1}
 .score-row.off label,.score-row.off output{color:var(--sev-critical)}
 .score-row.warned label,.score-row.warned output{color:var(--sev-medium)}
+.score-row.low output{color:var(--sev-high)}
+.score-row.sev label{color:var(--c)}
+.score-row.sev input{accent-color:var(--c)}
+.scores + .scores{margin-top:18px;padding-top:18px;border-top:1px solid var(--seam)}
 @media (max-width:460px){.scores{grid-template-columns:minmax(0,1fr)}}
 .verdict{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;padding:20px;border-radius:14px;border:1px solid var(--seam);background:var(--iron-2);transition:border-color .3s,box-shadow .3s}
 .verdict.ok{border-color:rgba(63,220,154,.45);box-shadow:0 0 50px -18px rgba(63,220,154,.6)}
@@ -437,7 +441,7 @@ footer a:hover{color:var(--flare)}
       <div class="hero-copy">
         <a class="pill" href="https://plugins.jenkins.io/forgeai-pipeline-intelligence/" target="_blank" rel="noopener"><span class="pulse" aria-hidden="true"></span>Available on the Jenkins Update Center</a>
         <h1 class="display">Every build,<br><span class="molten">forged</span> into a verdict.</h1>
-        <p class="lede">ForgeAI puts <strong>eight AI analyzers</strong> inside your Jenkins pipeline. They review the code, hunt vulnerabilities, check the architecture, find test gaps, rate dependencies, read your commits and tune your Jenkinsfile. Then <strong>one composite score decides whether the build ships.</strong></p>
+        <p class="lede">ForgeAI puts <strong>eight AI analyzers</strong> inside your Jenkins pipeline. They review the code, hunt vulnerabilities, check the architecture, find test gaps, rate dependencies, read your commits and tune your Jenkinsfile. Then <strong>a quality gate decides whether the build ships</strong>: on the composite score, on the worst finding, or on the weakest analyzer.</p>
         <div class="cta-row">
           <a class="btn btn-hot" href="https://plugins.jenkins.io/forgeai-pipeline-intelligence/" target="_blank" rel="noopener">Install from Update Center
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -468,7 +472,7 @@ footer a:hover{color:var(--flare)}
       <div class="stat"><b data-count="8">8</b><span>specialist analyzers</span></div>
       <div class="stat"><b data-count="3">3</b><span>provider types, plus your own</span></div>
       <div class="stat"><b><em>PR</em></b><span>builds analyze only the files that changed</span></div>
-      <div class="stat"><b><em>1</em></b><span>composite score gates the release</span></div>
+      <div class="stat"><b data-count="3">3</b><span>gate conditions: score, findings, weakest analyzer</span></div>
     </div>
   </div>
 </section>
@@ -488,7 +492,7 @@ footer a:hover{color:var(--flare)}
         <p class="eyebrow">Inside the forgeAI step</p>
         <h2 class="display">Four inputs.<br>Eight analyzers.<br>One verdict.</h2>
       </div>
-      <p class="sub">Each analyzer reads only what it needs from the workspace. Release Readiness then weighs every result, the step averages the scores, and your threshold decides the build. Select any box to trace its path.</p>
+      <p class="sub">Each analyzer reads only what it needs from the workspace. Release Readiness then weighs every result, the step averages the scores, and the quality gate decides the build. Select any box to trace its path.</p>
     </div>
 
     <div class="flow rv" id="flow">
@@ -513,7 +517,7 @@ footer a:hover{color:var(--flare)}
       <div class="flow-col">
         <h3>Verdict</h3>
         <div class="node key" tabindex="0" data-node="rr" data-in="code-review vulnerability architecture-drift test-gaps pipeline-advisor dependency-risk commit-intel"><strong>release-readiness</strong><small>weighs every result before it</small></div>
-        <div class="node key" tabindex="0" data-node="gate" data-in="rr"><strong>Composite score → quality gate</strong><small>average of all scores vs. your threshold</small></div>
+        <div class="node key" tabindex="0" data-node="gate" data-in="rr"><strong>Composite score → quality gate</strong><small>average vs. threshold · finding severity · weakest analyzer</small></div>
         <div class="node key" tabindex="0" data-node="out" data-in="gate"><strong>Report + return values</strong><small>build page · score trend · SARIF · compositeScore</small></div>
       </div>
     </div>
@@ -590,9 +594,9 @@ footer a:hover{color:var(--flare)}
     <div class="head split">
       <div>
         <p class="eyebrow">Quality gate</p>
-        <h2 class="display">Ship on a score. Fail when the analysis fails.</h2>
+        <h2 class="display">Ship on a score. Stop on a finding.</h2>
       </div>
-      <p class="sub">Set a threshold, drag the scores, then break something. The result and the log lines follow the same rules as the <code class="mono">forgeAI</code> step.</p>
+      <p class="sub">An average can hide one very bad result, so the gate has three conditions, each on its own, and it fails when the analysis fails. Set the conditions, drag the findings and scores, then break something. The result and the log lines follow the same rules as the <code class="mono">forgeAI</code> step.</p>
     </div>
 
     <div class="gate-grid">
@@ -606,6 +610,22 @@ footer a:hover{color:var(--flare)}
           <input type="range" id="gateThreshold" min="1" max="10" step="1" value="6">
         </div>
         <div class="ctl">
+          <label for="gateSeverity">Fail build on findings</label>
+          <select id="gateSeverity">
+            <option value="none">Off</option>
+            <option value="CRITICAL" selected>CRITICAL</option>
+            <option value="HIGH">HIGH or worse</option>
+            <option value="MEDIUM">MEDIUM or worse</option>
+            <option value="LOW">LOW or worse</option>
+          </select>
+          <p class="hint"><code class="mono">failOnSeverity</code> on the step. <code class="mono">'none'</code> turns a global setting off.</p>
+        </div>
+        <div class="ctl">
+          <label for="gateMin">Minimum score per analyzer <output id="gateMinOut" for="gateMin">4</output></label>
+          <input type="range" id="gateMin" min="0" max="10" step="1" value="4">
+          <p class="hint"><code class="mono">minAnalyzerScore</code> on the step. <code class="mono">0</code> turns it off.</p>
+        </div>
+        <div class="ctl">
           <label for="gateFault">Simulate a failure</label>
           <select id="gateFault">
             <option value="none">Nothing fails</option>
@@ -613,6 +633,13 @@ footer a:hover{color:var(--flare)}
             <option value="garbled">code-review · reply is not valid JSON</option>
           </select>
         </div>
+        <fieldset class="scores" id="gateFindings">
+          <legend>Findings the LLM returns</legend>
+          <div class="score-row sev" style="--c:var(--sev-critical)"><label for="sev-CRITICAL">CRITICAL</label><output id="sevout-CRITICAL" for="sev-CRITICAL">0</output><input type="range" id="sev-CRITICAL" min="0" max="9" step="1" value="0"></div>
+          <div class="score-row sev" style="--c:var(--sev-high)"><label for="sev-HIGH">HIGH</label><output id="sevout-HIGH" for="sev-HIGH">3</output><input type="range" id="sev-HIGH" min="0" max="9" step="1" value="3"></div>
+          <div class="score-row sev" style="--c:var(--sev-medium)"><label for="sev-MEDIUM">MEDIUM</label><output id="sevout-MEDIUM" for="sev-MEDIUM">7</output><input type="range" id="sev-MEDIUM" min="0" max="9" step="1" value="7"></div>
+          <div class="score-row sev" style="--c:var(--sev-low)"><label for="sev-LOW">LOW</label><output id="sevout-LOW" for="sev-LOW">6</output><input type="range" id="sev-LOW" min="0" max="9" step="1" value="6"></div>
+        </fieldset>
         <fieldset class="scores" id="gateScores">
           <legend>Scores the LLM returns</legend>
         </fieldset>
@@ -631,7 +658,7 @@ footer a:hover{color:var(--flare)}
           </div>
         </div>
         <pre class="mini-log" id="gateLog" aria-live="polite"></pre>
-        <p class="gate-note">Pipelines inherit the global gate settings unless they pass <code>failOnCritical</code> or <code>criticalThreshold</code>. An analyzer that errors or returns unreadable output fails a gated build. It never passes as a neutral score.</p>
+        <p class="gate-note">Each condition has a global default in Manage Jenkins, and pipelines inherit it unless they pass <code>failOnCritical</code> and <code>criticalThreshold</code>, <code>failOnSeverity</code>, or <code>minAnalyzerScore</code>. When any condition is on, an analyzer that errors or returns unreadable output fails the build. It never passes as a neutral score.</p>
       </div>
     </div>
   </div>
@@ -790,8 +817,10 @@ footer a:hover{color:var(--flare)}
                     'pipeline-advisor', 'release-readiness'],
         sourceGlob: 'src/main/java/**/*.java',
         contextInfo: 'Spring Boot service, hexagonal architecture',
-        failOnCritical: true,
-        criticalThreshold: 6
+        failOnCritical: true,         // fail below a composite score of 6,
+        criticalThreshold: 6,
+        failOnSeverity: 'CRITICAL',   // on any CRITICAL finding,
+        minAnalyzerScore: 4           // and when one analyzer scores below 4
       )
       echo "Composite: ${report.compositeScore}/10"
       echo "Security:  ${report.vulnerabilityScore}/10"
@@ -855,7 +884,7 @@ pipeline {
           <dl class="kv">
             <div><dt>compositeScore</dt><dd>average of all analyzer scores</dd></div>
             <div><dt>totalFindings</dt><dd>findings across analyzers</dd></div>
-            <div><dt>criticalCount</dt><dd>findings marked CRITICAL</dd></div>
+            <div><dt>criticalCount · highCount</dt><dd>findings marked CRITICAL, and HIGH</dd></div>
             <div><dt>analyzerCount</dt><dd>analyzers that produced a result</dd></div>
             <div><dt>failedAnalyzers</dt><dd>analyzers that errored or returned unreadable output</dd></div>
             <div><dt>analysisScope</dt><dd><code class="mono">changes</code> or <code class="mono">all</code>, with filesAnalyzed and filesSkipped</dd></div>
@@ -1077,7 +1106,8 @@ pipeline {
                     'pipeline-advisor', 'release-readiness'],
         sourceGlob: 'src/main/java/**/*.java',
         failOnCritical: true,
-        criticalThreshold: 6
+        criticalThreshold: 6,
+        failOnSeverity: 'CRITICAL'
       )
       recordIssues tool: sarif(pattern: report.sarifFile,
                                id: 'forgeai', name: 'ForgeAI')
@@ -1099,8 +1129,8 @@ pipeline {
     const add = (segs, o = {}) => L.push(Object.assign({ segs, d: 140 }, o));
     add([["[Pipeline] stage (ForgeAI)", "c-dim"]], { d: 250 });
     add([["[Pipeline] forgeAI", "c-dim"]]);
-    add([["╔══ ", "c-box"], ["🔥 ForgeAI Pipeline Intelligence v1.0", "c-ash"]], { d: 300 });
-    add([["║   ", "c-box"], ["Provider: Anthropic Claude (claude-opus-4-7)", "c-steel"]]);
+    add([["╔══ ", "c-box"], ["🔥 ForgeAI Pipeline Intelligence", "c-ash"]], { d: 300 });
+    add([["║   ", "c-box"], ["Provider: Anthropic Claude (claude-sonnet-5-5)", "c-steel"]]);
     add([["╚══", "c-box"]]);
     add([["[ForgeAI] Scope: 7 file(s) changed relative to origin/main.", ""]], { d: 400 });
     add([["[ForgeAI] Included 5 source file(s) in the analysis.", ""]], { d: 160 });
@@ -1117,6 +1147,7 @@ pipeline {
     add([["║   ", "c-box"], ["Composite Score:  ", "c-ash"], ["8.3 / 10", "c-hot"]], { finale: true });
     add([["║   ", "c-box"], ["Total Findings:   19", "c-ash"]]);
     add([["╚═══════════════════════════════════════════╝", "c-box"]]);
+    add([["[ForgeAI] Quality gate passed: composite score at least 6, no finding of severity CRITICAL.", "c-ok"]], { d: 220 });
     add([["[Pipeline] recordIssues", "c-dim"]], { d: 300 });
     add([["[ForgeAI] -> found 17 issues (skipped 0 duplicates)", ""]], { d: 200 });
     add([["[Pipeline] // stage", "c-dim"]], { d: 300 });
@@ -1313,17 +1344,25 @@ pipeline {
       scoresBox.appendChild(row);
     });
     const on = $("#gateOn"), thr = $("#gateThreshold"), thrOut = $("#gateThresholdOut"), fault = $("#gateFault");
+    const sevSel = $("#gateSeverity"), minEl = $("#gateMin"), minOut = $("#gateMinOut");
     const verdict = $("#gateVerdict"), dial = $("#gateDial"), comp = $("#gateComposite"), result = $("#gateResult"), chip = $("#gateChip"), log = $("#gateLog");
+    const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
     let lastOk = true;
     function render() {
       const gateOn = on.checked, threshold = +thr.value, f = fault.value;
+      const severity = sevSel.value === "none" ? null : sevSel.value, minScore = +minEl.value;
+      const sevText = severity === "CRITICAL" ? severity : severity + " or worse";
+      const enabled = gateOn || severity !== null || minScore > 0;
       thrOut.textContent = threshold;
+      minOut.textContent = minScore || "off";
+      const counts = {};
+      SEVERITIES.forEach(s => { counts[s] = +$("#sev-" + s).value; $("#sevout-" + s).textContent = counts[s]; });
       const results = [], failed = [], lines = [];
       state.forEach(s => {
         const input = $("#score-" + s.id), out = $("#out-" + s.id), row = $("#row-" + s.id);
         const outage = f === "outage" && s.id === "vulnerability", garbled = f === "garbled" && s.id === "code-review";
         input.disabled = outage || garbled;
-        row.classList.toggle("off", outage); row.classList.toggle("warned", garbled);
+        row.classList.toggle("off", outage); row.classList.toggle("warned", garbled); row.classList.remove("low");
         if (outage) {
           out.textContent = "✕";
           lines.push(["c-bad", `[ForgeAI/${s.id}] ERROR: API returned HTTP 503 after 3 attempts`]);
@@ -1336,18 +1375,38 @@ pipeline {
           failed.push(s.id);
         }
         out.textContent = score;
-        results.push(score);
+        row.classList.toggle("low", !garbled && minScore > 0 && score < minScore);
+        results.push({ id: s.id, score });
         lines.push(["", `[ForgeAI/${s.id}] Score: ${score}/10`]);
       });
-      const composite = results.length ? results.reduce((a, b) => a + b, 0) / results.length : 5.0;
+      const composite = results.length ? results.reduce((a, r) => a + r.score, 0) / results.length : 5.0;
       const shown = composite.toFixed(1);
+      const total = SEVERITIES.reduce((a, s) => a + counts[s], 0);
       lines.push(["c-hot", `║   Composite Score:  ${shown} / 10`]);
+      lines.push(["", `║   Total Findings:   ${total}`]);
       if (failed.length) lines.push(["c-warn", `[ForgeAI] WARNING: analyzer(s) did not produce a usable result: ${failed.join(", ")}`]);
       let ok = true;
-      if (gateOn) {
+      if (enabled) {
         if (failed.length) { ok = false; lines.push(["c-bad", `[ForgeAI] BUILD FAILED — quality gate could not be evaluated; analyzer(s) failed: ${failed.join(", ")}`]); }
         else if (!results.length) lines.push(["", "[ForgeAI] No analyzers ran — quality gate skipped."]);
-        else if (composite < threshold) { ok = false; lines.push(["c-bad", `[ForgeAI] BUILD FAILED — Composite score ${shown} is below threshold ${threshold}`]); }
+        else {
+          const reasons = [], checked = [];
+          if (gateOn) {
+            checked.push(`composite score at least ${threshold}`);
+            if (composite < threshold) reasons.push(`composite score ${shown} is below threshold ${threshold}`);
+          }
+          if (severity) {
+            checked.push(`no finding of severity ${sevText}`);
+            const n = SEVERITIES.slice(0, SEVERITIES.indexOf(severity) + 1).reduce((a, s) => a + counts[s], 0);
+            if (n > 0) reasons.push(`${n} finding(s) of severity ${sevText}`);
+          }
+          if (minScore > 0) {
+            checked.push(`every analyzer at least ${minScore}`);
+            results.forEach(r => { if (r.score < minScore) reasons.push(`${r.id} scored ${r.score}, below the per-analyzer minimum ${minScore}`); });
+          }
+          if (reasons.length) { ok = false; lines.push(["c-bad", `[ForgeAI] BUILD FAILED — ${reasons.join("; ")}`]); }
+          else lines.push(["c-ok", `[ForgeAI] Quality gate passed: ${checked.join(", ")}.`]);
+        }
       }
       lines.push([ok ? "c-ok" : "c-bad", `Finished: ${ok ? "SUCCESS" : "FAILURE"}`]);
       log.innerHTML = lines.map(([c, t]) => c ? `<span class="${c}">${esc(t)}</span>` : esc(t)).join("\n");
